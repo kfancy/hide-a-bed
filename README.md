@@ -1,125 +1,89 @@
-# hide-a-bed
+hide-a-bed
+-----------
 
-> A clean, testable CouchDB abstraction layer for Node.js
+A simple way to abstract couchdb, and make your interface to the database testable. 
 
-`hide-a-bed` simplifies working with CouchDB in your Node.js applications while keeping your database code testable. It provides a simple interface for common CouchDB operations and includes a companion package for painless testing.
+Install
+-----
 
-## Features
+There are two packages, one for runtime that contains the real implementations and schema, and the other contains the stubs for tests.
 
-- 🚀 Simple, promise-based API for CouchDB operations
-- 🧪 Built-in testing support with mock capabilities
-- 🔄 Bulk operations support
-- 📝 Includes type definitions
-- ⚡️ Modern ESM imports
+```
+npm i hide-a-bed --save
+npm i hide-a-bed-stub --save-dev
 
-## Installation
-
-```bash
-# Install the main package for production use
-npm install hide-a-bed
-
-# Install the testing utilities (recommended)
-npm install hide-a-bed-stub --save-dev
-
-# Install the standalone changes feed helper when needed
-npm install hide-a-bed-changes
 ```
 
-## Quick Start
-
-### Basic Usage
-
-Example usage of hide-a-bed:
-
-```javascript
-import { bindConfig } from 'hide-a-bed'
-
-// Configure your database connection
-const config = { couch: 'http://localhost:5984/mydb' }
-const db = bindConfig(config)
-const services = { db }
-
-const doc = await db.get(userId)
+Code that uses some example db apis
 ```
-
-### Writing Testable Code
-
-The key to writing testable database code is to use dependency injection. The recommended pattern is: <!-- proofreader-ignore -->
-
-```javascript
-// userService.js
-export async function getUserActivity(services, userId) {
-  const user = await services.db.get(userId)
+export function doStuff (config, services, id) {
+  const doc = await services.db.get(config, id)
+  const apiResult = services.callSomeApi(config, doc.userName)
   const query = {
-    startkey: [userId, 0],
-    endkey: [userId, Date.now()],
-    include_docs: true
+    startkey: apiResult.startTime,
+    endkey: apiResult.endTime
   }
-  const activity = await services.db.query('_design/userThings/_view/byTime', query)
-  return { user, activity: activity.rows }
+  const queryResults = await db.query(config, '_design/userThings/_view/byTime', query)
+  return queryResults.rows
 }
 
-// Use in your application
-const userData = await getUserActivity(services, 'user-123')
 ```
 
-### Testing
+Using doStuff, in a real env, connecting to a real couch
+```
+import db from 'hide-a-bed'
+import { doStuff } from './doStuff'
+import { callSomeApi } from './api'
+// the config object needs a couch url
+const config = { couch: 'http://localhost:5984/mydb' }
+// build up a service api for all your external calls that can be mocked/stubbed
+const services = { db, callSomeApi }
+const afterStuff = await doStuff(config, services, 'happy-doc-id')
 
-Using the stub package makes it easy and reliable to test your database code.
+```
 
-```javascript
-import { setup } from 'hide-a-bed-stub'
-import { getUserActivity } from './userService.js'
+Mocking out the calls in a test, never connects to the network
+```
+import { setup } from 'hide-a-bed-stub' // different package, since installed with --save-dev reduces space
+import { doStuff } from './doStuff'
+import { callSomeApiMock } from './test/mock/api'
+// the config object needs a couch url, prove to yourself that its mocked with a fakeurl
+const config = { couch: 'http://fakeurl:5984/mydb' }
 
-// NOTE: This demonstrates loading a CJS file, which is the most complex use case.
-import { createRequire } from 'module'
-const require = createRequire(import.meta.url)
-const viewDoc = require('./assets/viewDocs.cjs')
+// we import or design docs that we will need for the db
+import userThingsDesignDoc from './ddocs/userThingsDDoc.js'
 
-const config = { couch: 'http://fake:5984' }
-const { bindConfig } = await setup([viewDoc]) // this sets up the view to be available in your test
-const db = bindConfig(config)
-const services = { db }
+test('doStuff works in stub mode', async t => {
+    // we have to setup the db with the design docs that are required
+    const db = await setup([userThingsDesignDoc], 'test1') // the name test1 is optional, and namespaces the db
 
-describe('getUserActivity', () => {
-  it('retrieves user data and activity', async () => {
-    // add some docs here that match/don't match the view <!-- proofreader-ignore -->
-    const docs = [
-      { _id: 'test-user-id', name: 'Bob' },
-      { _id: 'act1', ts: 1, value: 'clicked', user: 'test-user-id' },
-      { _id: 'act2', ts: 2, value: 'submit', user: 'test-user-id' },
-      { _id: 'should-not', ts: 3, value: 'clicked', user: 'no-user' }
-    ]
-    await db.bulkSave(docs)
-
-    // Run your test
-    const result = await getUserActivity(services, 'test-user-id')
-    assert(result.user)
-    assert(Array.isArray(result.activity))
-  })
+    // build up a service api with all your fake endpoints
+    const services = { db, callSomeApi: callSomeApiMock }
+    const afterStuff = await doStuff(config, services, 'happy-doc-id')
+    db.teardown() // destroy the db in prep for another test 
 })
+
 ```
 
-## API Reference
+Below are all the couch apis available
+-------------
 
-The following CouchDB operations are supported:
+TODO
+----
 
-- `get(config, id)` - Retrieve a document by ID
-- `put(config, doc)` - Create or update a document
-- `post(config, doc)` - Create a new document with auto-generated ID
-- `delete(config, id, rev)` - Delete a document
-- `bulkGet(config, ids)` - Retrieve multiple documents
-- `bulkSave(config, docs)` - Save multiple documents
-- `query(config, viewPath, options)` - Query a view
+## PouchDB 9 compatibility
 
-For detailed documentation, visit our [API Reference](https://github.com/ryanramage/hide-a-bed/blob/master/client/README.md)
+The stub composes `pouchdb-core`, `pouchdb-adapter-memory` and
+`pouchdb-mapreduce` at version 9. The old `pouchdb-memory` bundle stopped at
+version 6 and included an HTTP adapter that memory-only tests do not need.
+Both ESM and CommonJS entry points remain available.
 
-## Contributing
+The stub uses the schema API from `hide-a-bed` 4.2.0. This is a test-package
+dependency, not a requirement to downgrade an application's production client.
+Its Zod 3 function schemas use `implement`, including for promise results.
+Do not replace it with `implementAsync` without migrating the schema dependency.
 
-Contributions are welcome! Submit a pull request.
-
-### Test environment
-
-`npm test` starts an in-memory PouchDB server via the shared global setup in `client/test/setup.mts` and tears it down after the suite finishes. Because every suite writes to the same `hide-a-bed-test-db` instance, make generated document IDs unique per test run (for example, prefix with the test title plus `crypto.randomUUID()`) and avoid reusing hard-coded `_id` strings across suites. This keeps parallel runs isolated and prevents conflicts when the shared database still contains documents from previous tests.## License
-
-Licensed under the MIT License.
+Bulk write conflicts return CouchDB-shaped `{ id, error, reason }` rows while
+successful rows from the same batch remain successful. Database cleanup still
+requires awaiting `teardown()`. The compatibility tests cover revisions, stale
+patches, partial bulk errors, view key/range/limit/order/reduction, and teardown.

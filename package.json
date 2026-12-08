@@ -1,0 +1,35 @@
+{
+  "name": "hide-a-bed-stub",
+  "version": "2.3.0",
+  "description": "Stub couchdb calls that match the hide-a-bed api",
+  "module": "index.mjs",
+  "main": "cjs/index.cjs",
+  "type": "module",
+  "exports": {
+    "require": "./cjs/index.cjs",
+    "import": "./index.mjs",
+    "default": "./cjs/index.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kfancy/hide-a-bed.git"
+  },
+  "keywords": [
+    "couch",
+    "couchdb",
+    "testing"
+  ],
+  "author": "ryan ramage",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ryanramage/hide-a-bed/issues"
+  },
+  "homepage": "https://github.com/kfancy/hide-a-bed/tree/5aa66185972d8a59ffb0212d77a350c49f4c5806/stub",
+  "dependencies": {
+    "hide-a-bed": "4.2.0",
+    "lodash": "^4.17.21",
+    "pouchdb-adapter-memory": "9.0.0",
+    "pouchdb-core": "9.0.0",
+    "pouchdb-mapreduce": "9.0.0"
+  }
+}
